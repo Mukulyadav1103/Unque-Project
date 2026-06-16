@@ -62,8 +62,60 @@ const setAvailability = async (req, res, next) => {
     return next(new HttpError("Adding availability failed", 500));
   }
 };
+const updateAvailability = async (req, res, next) => {
+  try {
+    const { availabilityId } = req.params;
+    const { startTime, endTime } = req.body;
 
+   if (!mongoose.Types.ObjectId.isValid(availabilityId)) {
+  return next(new HttpError("Invalid availability ID", 400));
+} 
 
+    if (!req.user || !req.user.id) {
+      return next(new HttpError("No professor ID found", 400));
+    }
+
+    if (new Date(startTime) >= new Date(endTime)) {
+      return next(new HttpError("Start time must be before end time", 400));
+    }
+
+    const availability = await Availability.findOne({
+      _id: availabilityId,
+      professorId: req.user.id
+    });
+
+    if (!availability) {
+      return next(new HttpError("Availability slot not found", 404));
+    }
+
+    const overlappingSlot = await Availability.findOne({
+      professorId: req.user.id,
+      _id: { $ne: availabilityId },
+      startTime: { $lt: new Date(endTime) },
+      endTime: { $gt: new Date(startTime) }
+    });
+
+    if (overlappingSlot) {
+      return next(
+        new HttpError("Updated slot overlaps with another slot", 400)
+      );
+    }
+
+    availability.startTime = startTime;
+    availability.endTime = endTime;
+
+    await availability.save();
+
+    res.status(200).json({
+      message: "Availability updated successfully",
+      availability
+    });
+
+  } catch (error) {
+    console.error(error);
+    return next(new HttpError("Updating availability failed", 500));
+  }
+};
 
   const cancelAppointments = async(req,res,next) => {
     try {
@@ -107,4 +159,4 @@ const setAvailability = async (req, res, next) => {
       return next(new HttpError(error));
     }
   };
-export {setAvailability, cancelAppointments};
+export {setAvailability, cancelAppointments, updateAvailability};
